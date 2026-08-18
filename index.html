@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>บทเรียนที่ 5: BFS & Queue Applications (Deep Dive)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Sarabun:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Sarabun', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'Consolas', 'monospace'],
+                    },
+                    colors: {
+                        primary: '#0d9488', // Teal 600
+                        primaryDark: '#0f766e', // Teal 700
+                        secondary: '#f59e0b', // Amber 500
+                        dark: '#134e4a', // Teal 900
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { background-color: #f0fdfa; color: #1e293b; }
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(13, 148, 136, 0.2);
+            box-shadow: 0 10px 25px -5px rgba(13, 148, 136, 0.1), 0 8px 10px -6px rgba(13, 148, 136, 0.1);
+        }
+        .code-block {
+            background-color: #0f172a;
+            color: #f8fafc;
+            font-family: 'JetBrains Mono', monospace;
+            border-radius: 0.75rem;
+            padding: 1.25rem;
+            overflow-x: auto;
+            font-size: 0.9rem;
+            line-height: 1.6;
+            white-space: pre-wrap; /* Wrap long lines */
+            tab-size: 4;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        
+        /* Syntax Highlighting */
+        .keyword { color: #c678dd; font-weight: bold; }
+        .type { color: #e5c07b; }
+        .method { color: #61afef; }
+        .string { color: #98c379; }
+        .comment { color: #7f848e; font-style: italic; }
+        .number { color: #d19a66; }
+        .operator { color: #56b6c2; }
+        
+        /* Grid Animation for BFS */
+        .grid-cell { transition: fill 0.3s ease, transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        .animate-bfs { fill: #14b8a6 !important; transform: scale(0.95); border-radius: 4px; }
+        .maze-step { transition: opacity 0.2s ease, transform 0.2s; }
+        
+        /* Highlight box for variables */
+        .var-box { border-left: 4px solid #0d9488; background: linear-gradient(to right, rgba(13,148,136,0.05), transparent); }
+    </style>
+</head>
+<body class="antialiased font-sans leading-relaxed selection:bg-primary selection:text-white pb-20">
+
+    <header class="bg-dark text-white sticky top-0 z-50 shadow-lg border-b-4 border-primary">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <i class="fa-solid fa-water text-2xl text-teal-400"></i>
+                <h1 class="text-xl font-bold tracking-tight">Data Structures & Algorithms</h1>
+            </div>
+            <div class="flex items-center gap-3">
+                <span class="bg-primary text-white px-3 py-1 rounded-full text-sm font-medium shadow-sm">Chapter 06</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 mt-10 space-y-10">
+
+        <!-- Title Section -->
+        <div class="text-center space-y-4 mb-12 relative">
+            <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-2xl h-32 bg-teal-200/40 blur-3xl rounded-full -z-10"></div>
+            <h2 class="text-3xl md:text-5xl font-extrabold text-dark tracking-tight">บทเรียนที่ 5: BFS (Breadth-First Search)</h2>
+            <p class="text-lg text-slate-500 max-w-3xl mx-auto">เจาะลึกอัลกอริทึมการกระจายตัวทีละระดับชั้น (Level-by-level) <br>และการใช้ <strong>Queue</strong> เพื่อแก้โจทย์ปัญหาตาราง 2 มิติ (2D Grid Challenges)</p>
+        </div>
+
+        <!-- Core Variables Deep Dive -->
+        <section class="glass-panel rounded-2xl p-6 md:p-8 relative overflow-hidden">
+            <div class="absolute top-0 right-0 bg-primary/10 w-64 h-64 rounded-full -translate-y-1/2 translate-x-1/2 blur-3xl"></div>
+            
+            <h3 class="text-2xl font-bold text-dark mb-6 flex items-center gap-3 border-b-2 border-primary/20 pb-3">
+                <div class="bg-primary/20 p-2 rounded-lg text-primaryDark"><i class="fa-solid fa-microscope"></i></div>
+                1. เจาะลึกตัวแปรพื้นฐาน: กุญแจสำคัญของ BFS บน 2D Grid
+            </h3>
+            
+            <p class="text-slate-700 mb-8">ก่อนจะไปเขียนโค้ดแก้โจทย์ เราต้องเข้าใจ "ส่วนประกอบ" หรือตัวแปรหลักที่ BFS ต้องใช้เสมอเมื่อเจอกับตาราง 2 มิติเสียก่อน</p>
+
+            <div class="space-y-6">
+                <!-- Var 1: Queue -->
+                <div class="var-box p-5 rounded-r-xl">
+                    <h4 class="text-lg font-bold text-primaryDark flex items-center gap-2 mb-2"><i class="fa-solid fa-layer-group text-primary"></i> 1. คิวสำหรับเก็บพิกัด (The Queue)</h4>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
+                        <p class="text-sm text-slate-600">
+                            ในตาราง 2 มิติ ข้อมูล 1 ตำแหน่งจะประกอบด้วยพิกัด 2 ตัวคือ แถว (row) และ คอลัมน์ (col) ดังนั้นเราจึงไม่สามารถใช้ <code>Queue&lt;Integer&gt;</code> แบบปกติได้ แต่เราจะใช้ <strong class="text-dark bg-teal-100 px-2 py-0.5 rounded font-mono">Queue&lt;int[]&gt;</strong> แทน เพื่อให้เก็บอาร์เรย์ขนาด 2 ช่อง <code>{row, col}</code> เข้าไปในคิว<br><br>
+                            คิวนี้ทำหน้าที่เป็น <strong>"รายการรอคิวตรวจสอบ"</strong> ใครอยู่หน้าสุดจะถูกนำออกมา <code>poll()</code> เพื่อเช็คทิศทางรอบๆ จากนั้นเพื่อนบ้านที่ไปต่อได้จะถูกนำไปต่อท้ายคิว <code>offer()</code>
+                        </p>
+                        <div class="code-block text-xs"><span class="comment">// ประกาศ Queue สำหรับเก็บ Array ของ int (พิกัด r, c)</span>
+<span class="type">Queue</span>&lt;<span class="type">int</span>[]&gt; queue = <span class="keyword">new</span> <span class="type">LinkedList</span>&lt;&gt;();
+
+<span class="comment">// การนำจุดเริ่มต้นเข้าคิว (สมมติเริ่มที่แถว 1 คอลัมน์ 1)</span>
+queue.offer(<span class="keyword">new</span> <span class="type">int</span>[]{<span class="number">1</span>, <span class="number">1</span>});
+
+<span class="comment">// การดึงข้อมูลพิกัดออกมาใช้งาน</span>
+<span class="type">int</span>[] current = queue.poll();
+<span class="type">int</span> r = current[<span class="number">0</span>]; <span class="comment">// แถวปัจจุบัน</span>
+<span class="type">int</span> c = current[<span class="number">1</span>]; <span class="comment">// คอลัมน์ปัจจุบัน</span></div>
+                    </div>
+                </div>
+
+                <!-- Var 2: Directions Array -->
+                <div class="var-box p-5 rounded-r-xl">
+                    <h4 class="text-lg font-bold text-primaryDark flex items-center gap-2 mb-2"><i class="fa-solid fa-arrows-up-down-left-right text-primary"></i> 2. ตัวแปรคุมทิศทาง (The Directions Array)</h4>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
+                        <div>
+                            <p class="text-sm text-slate-600 mb-3">
+                                แทนที่เราจะเขียนโค้ด <code>if</code> 4 ครั้งเพื่อเช็ค บน, ล่าง, ซ้าย, ขวา เราจะสร้างอาร์เรย์ 2 มิติเก็บ <strong>"ระยะกระจัด (Offset)"</strong> เอาไว้ แล้วใช้ <code>for-loop</code> วนเอา โค้ดจะสั้นและสะอาดมาก
+                            </p>
+                            <svg viewBox="0 0 300 200" class="w-full max-w-[250px] mx-auto drop-shadow-sm bg-white rounded-lg p-2 border border-slate-200">
+                                <!-- Center -->
+                                <rect x="110" y="60" width="80" height="80" fill="#ccfbf1" rx="8" stroke="#0d9488" stroke-width="2"/>
+                                <text x="150" y="105" text-anchor="middle" font-weight="bold" fill="#134e4a">r, c</text>
+                                
+                                <!-- Top -->
+                                <path d="M150 50 L150 10" stroke="#f59e0b" stroke-width="2" marker-end="url(#arrow)" stroke-dasharray="4"/>
+                                <text x="150" y="25" text-anchor="middle" font-family="monospace" font-size="12" fill="#d97706" bg="white">[-1, 0]</text>
+                                
+                                <!-- Bottom -->
+                                <path d="M150 150 L150 190" stroke="#f59e0b" stroke-width="2" marker-end="url(#arrow)" stroke-dasharray="4"/>
+                                <text x="150" y="185" text-anchor="middle" font-family="monospace" font-size="12" fill="#d97706">[1, 0]</text>
+                                
+                                <!-- Right -->
+                                <path d="M200 100 L250 100" stroke="#f59e0b" stroke-width="2" marker-end="url(#arrow)" stroke-dasharray="4"/>
+                                <text x="240" y="90" text-anchor="middle" font-family="monospace" font-size="12" fill="#d97706">[0, 1]</text>
+                                
+                                <!-- Left -->
+                                <path d="M100 100 L50 100" stroke="#f59e0b" stroke-width="2" marker-end="url(#arrow)" stroke-dasharray="4"/>
+                                <text x="60" y="90" text-anchor="middle" font-family="monospace" font-size="12" fill="#d97706">[0, -1]</text>
+                                
+                                <defs>
+                                    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                                        <path d="M 0 0 L 10 5 L 0 10 z" fill="#f59e0b" />
+                                    </marker>
+                                </defs>
+                            </svg>
+                        </div>
+                        <div class="code-block text-xs"><span class="comment">// อาเรย์ของระยะกระจัด {ขยับ r, ขยับ c}</span>
+<span class="comment">// {ขวา, ล่าง, ซ้าย, บน} ตามลำดับ</span>
+<span class="type">int</span>[][] dirs = {{<span class="number">0</span>,<span class="number">1</span>}, {<span class="number">1</span>,<span class="number">0</span>}, {<span class="number">0</span>,-<span class="number">1</span>}, {-<span class="number">1</span>,<span class="number">0</span>}};
+
+<span class="comment">// วิธีใช้งานคู่กับ loop (x, y คือจุดปัจจุบัน)</span>
+<span class="keyword">for</span> (<span class="type">int</span>[] d : dirs) {
+    <span class="type">int</span> nextX = x <span class="operator">+</span> d[<span class="number">0</span>]; <span class="comment">// แถวใหม่</span>
+    <span class="type">int</span> nextY = y <span class="operator">+</span> d[<span class="number">1</span>]; <span class="comment">// คอลัมน์ใหม่</span>
+    
+    <span class="comment">// ... โค้ดตรวจสอบ nextX, nextY ต่อไป ...</span>
+}</div>
+                    </div>
+                </div>
+
+                <!-- Var 3: Visited Array -->
+                <div class="var-box p-5 rounded-r-xl">
+                    <h4 class="text-lg font-bold text-primaryDark flex items-center gap-2 mb-2"><i class="fa-solid fa-map-location-dot text-primary"></i> 3. สมุดบันทึกการเดินทาง (The Visited Array)</h4>
+                    <p class="text-sm text-slate-600 mb-3">
+                        ตารางกริดสามารถเดินวนกลับมาที่เดิมได้เสมอ (เช่น เดินขวา แล้วเดินซ้ายกลับ) ถ้าเราไม่บันทึกไว้ว่า <strong>"ช่องนี้เคยนำเข้าคิวไปแล้วนะ"</strong> คิวของเราจะไม่มีวันว่างและเกิดอาการ Memory เต็ม (OutOfMemoryError) เราจะป้องกันด้วยอาร์เรย์ <code class="bg-slate-100 font-mono text-rose-500 px-1 rounded">boolean[][] visited</code> เสมอ
+                    </p>
+                    <div class="bg-amber-50 border-l-4 border-amber-500 p-3 text-sm text-amber-800 flex items-start gap-3">
+                        <i class="fa-solid fa-triangle-exclamation mt-1"></i>
+                        <div>
+                            <strong>ข้อควรระวังสุดยอด (จุดผิดบ่อย):</strong><br>
+                            เราต้องมาร์ค <code>visited[nextX][nextY] = true;</code> <strong>ทันทีที่จุดนั้นถูกนำเข้าคิว (offer)</strong> ไม่ใช่มาร์คตอนที่ดึงออกจากคิว (poll) เพราะถ้ารอให้ดึงออกมาก่อน ระหว่างนั้นจุดเดิมอาจจะถูกเพื่อนบ้านจุดอื่นยัดเข้าคิวซ้ำซ้อนไปแล้วเป็นสิบๆ รอบ!
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="space-y-6 mt-12">
+            <div class="flex items-center gap-3 mb-6">
+                <div class="bg-sky-100 text-sky-600 p-2 rounded-lg"><i class="fa-solid fa-paint-roller text-xl"></i></div>
+                <h3 class="text-2xl font-bold text-dark">2. Challenge 1: Flood Fill Algorithm</h3>
+            </div>
+            
+            <p class="text-slate-700"><strong>โจทย์:</strong> กำหนดตาราง 2 มิติ (image), จุดเริ่มต้น (sr, sc), สีเป้าหมาย (targetColor), และสีใหม่ (newColor) ให้เปลี่ยนสีจุดที่เชื่อมต่อกันทั้ง 4 ทิศทางที่มีสีเดียวกับสีเป้าหมายให้เป็นสีใหม่ทั้งหมด <span class="text-sm text-slate-500">(ในข้อนี้ การเปลี่ยนสีไปแล้วทำหน้าที่แทน visited array ไปในตัว เราจึงไม่ต้องสร้าง boolean visited)</span></p>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mt-6 items-start">
+                <!-- Visual Animation -->
+                <div class="glass-panel p-6 rounded-2xl flex flex-col items-center justify-center relative overflow-hidden bg-slate-50 h-full">
+                    <h4 class="font-bold text-dark mb-4 text-center">การแพร่กระจายของ BFS (Level-by-level)</h4>
+                    <svg width="240" height="240" viewBox="0 0 400 400" id="floodFillSvg" class="drop-shadow-md">
+                        <rect width="400" height="400" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2"/>
+                        <!-- Row 0 -->
+                        <rect x="0" y="0" width="100" height="100" class="fill-slate-300" stroke="#94a3b8" stroke-width="1"/>
+                        <rect x="100" y="0" width="100" height="100" class="fill-slate-300" stroke="#94a3b8" stroke-width="1"/>
+                        <rect x="200" y="0" width="100" height="100" class="fill-slate-300" stroke="#94a3b8" stroke-width="1"/>
+                        <rect x="300" y="0" width="100" height="100" class="fill-slate-300" stroke="#94a3b8" stroke-width="1"/>
+                        <!-- Row 1 -->
+                        <rect x="0" y="100" width="100" height="100" class="fill-slate-300" stroke="#94a3b8" stroke-width="1"/>
+                        <rect x="100" y="100" width="100" height="100" class="grid-cell fill-slate-700 target-color" stroke="#94a3b8" stroke-width="1"/>
+                        <rect x="200" y="100" width="100" height="100" class="grid-cell fill-slate-700 target-color" stroke="#94a3b8" stroke-width="1"/>
+                        <rect x="300" y="100" width="100" height="100" class="fill-slate-300" stroke="#94a3b8" stroke-width="1"/>
+                        <!-- Row 2 -->
+                        <rect x="0" y="200" width="100" height="100" class="fill-slate-300" stroke="#94a3b8" stroke-width="1"/>
+                        <rect x="100" y="200" width="100" height="100" class="grid-cell fill-slate-700 target-color" stroke="#94a3b8" stroke-width="1" id="startCell"/>
+                        <rect x="200" y="200" width="100" height="100" class="grid-cell fill-slate-300" stroke="#94a3b8" stroke-width="1"/>
+                        <rect x="300" y="200" width="100" height="100" class="grid-cell fill-slate-300" stroke="#94a3b8" stroke-width="1"/>
+                        <!-- Row 3 -->
+                        <rect x="0" y="300" width="100" height="100" class="fill-slate-300" stroke="#94a3b8" stroke-width="1"/>
+                        <rect x="100" y="300" width="100" height="100" class="grid-cell fill-slate-700 target-color" stroke="#94a3b8" stroke-width="1"/>
+                        <rect x="200" y="300" width="100" height="100" class="grid-cell fill-slate-700 target-color" stroke="#94a3b8" stroke-width="1"/>
+                        <rect x="300" y="300" width="100" height="100" class="grid-cell fill-slate-300" stroke="#94a3b8" stroke-width="1"/>
+                        
+                        <text x="150" y="255" text-anchor="middle" font-family="sans-serif" font-weight="bold" font-size="20" fill="white" class="pointer-events-none">Start</text>
+                    </svg>
+                    <button onclick="playFloodFill()" class="mt-6 bg-primary hover:bg-primaryDark text-white px-5 py-2 rounded-full text-sm font-bold shadow-md transition-transform active:scale-95"><i class="fa-solid fa-play mr-2"></i> Play Animation</button>
+                    <p class="text-xs text-slate-500 mt-3 text-center">สีเทาเข้ม = targetColor (สีเป้าหมาย)<br>สีเขียวมิ้นต์ = newColor (สีใหม่ที่เททับลงไป)</p>
+                </div>
+
+                <!-- Code -->
+                <div>
+                    <h4 class="font-bold text-dark mb-3"><i class="fa-brands fa-java text-sky-500"></i> โค้ด Java</h4>
+                    <div class="code-block text-sm"><span class="keyword">public void</span> <span class="method">floodFill</span>(<span class="type">int</span>[][] image, <span class="type">int</span> sr, <span class="type">int</span> sc, <span class="type">int</span> newColor) {
+    <span class="type">int</span> targetColor = image[sr][sc];
+    <span class="keyword">if</span> (targetColor <span class="operator">==</span> newColor) <span class="keyword">return</span>; <span class="comment">// ป้องกันลูปอนันต์</span>
+    
+    <span class="type">int</span> rows = image.length, cols = image[<span class="number">0</span>].length;
+    <span class="comment">// สร้างคิวและใส่จุดเริ่มต้น</span>
+    <span class="type">Queue</span>&lt;<span class="type">int</span>[]&gt; queue = <span class="keyword">new</span> <span class="type">LinkedList</span>&lt;&gt;();
+    queue.offer(<span class="keyword">new</span> <span class="type">int</span>[]{sr, sc});
+    
+    <span class="comment">// ทิศทาง: ขวา, ล่าง, ซ้าย, บน</span>
+    <span class="type">int</span>[][] dirs = {{<span class="number">0</span>,<span class="number">1</span>}, {<span class="number">1</span>,<span class="number">0</span>}, {<span class="number">0</span>,-<span class="number">1</span>}, {-<span class="number">1</span>,<span class="number">0</span>}};
+
+    <span class="keyword">while</span> (<span class="operator">!</span>queue.isEmpty()) {
+        <span class="type">int</span>[] cell = queue.poll();
+        <span class="type">int</span> r = cell[<span class="number">0</span>], c = cell[<span class="number">1</span>];
+        
+        <span class="comment">// ถ้าเป็นสีเป้าหมาย ค่อยเปลี่ยนสี (ถ้าสีอื่นข้ามไป)</span>
+        <span class="keyword">if</span> (image[r][c] <span class="operator">!=</span> targetColor) <span class="keyword">continue</span>;
+        
+        <span class="comment">// เปลี่ยนสีจุดปัจจุบันเพื่อทำหน้าที่แทน Visited Array</span>
+        image[r][c] = newColor;
+
+        <span class="comment">// กระจายต่อ 4 ทิศ</span>
+        <span class="keyword">for</span> (<span class="type">int</span>[] d : dirs) {
+            <span class="type">int</span> nr = r <span class="operator">+</span> d[<span class="number">0</span>], nc = c <span class="operator">+</span> d[<span class="number">1</span>];
+            <span class="comment">// เช็คขอบเขต (Inbound) และเป็นสีเป้าหมายหรือไม่</span>
+            <span class="keyword">if</span> (nr <span class="operator">&gt;=</span> <span class="number">0</span> <span class="operator">&amp;&amp;</span> nr <span class="operator">&lt;</span> rows <span class="operator">&amp;&amp;</span> nc <span class="operator">&gt;=</span> <span class="number">0</span> <span class="operator">&amp;&amp;</span> nc <span class="operator">&lt;</span> cols 
+                <span class="operator">&amp;&amp;</span> image[nr][nc] <span class="operator">==</span> targetColor) {
+                queue.offer(<span class="keyword">new</span> <span class="type">int</span>[]{nr, nc});
+            }
+        }
+    }
+}</div>
+                </div>
+            </div>
+        </section>
+
+        <section class="glass-panel rounded-2xl p-6 md:p-8 border-t-8 border-t-amber-500 shadow-xl mt-12">
+            <div class="flex items-center gap-3 mb-6">
+                <div class="bg-amber-100 text-amber-600 p-2 rounded-lg"><i class="fa-solid fa-door-open text-xl"></i></div>
+                <h3 class="text-2xl font-bold text-dark">3. Challenge 2: Exit Detection (หาทางออก)</h3>
+            </div>
+            
+            <p class="text-slate-700 mb-6"><strong>โจทย์:</strong> กำหนดให้ <code>1</code> คือกำแพง, <code>0</code> คือทางเดิน, และ <code>2</code> คือทางออก ให้เริ่มเดินจากจุดที่กำหนด ตรวจสอบว่าสามารถเดินไปถึงทางออกได้หรือไม่</p>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
+                
+                <div>
+                    <h4 class="font-bold text-dark mb-3"><i class="fa-solid fa-map-location-dot text-amber-500"></i> โค้ด L06_IsExitExist.java</h4>
+                    <div class="code-block text-xs md:text-sm"><span class="keyword">public boolean</span> <span class="method">hasExit</span>(<span class="type">int</span>[][] grid, <span class="type">int</span> startX, <span class="type">int</span> startY) {
+    <span class="type">int</span> rows = grid.length, cols = grid[<span class="number">0</span>].length;
+    <span class="comment">// ข้อนี้ไม่มีการระบายสีทับ ต้องมี visited ป้องกันเดินวนที่เดิม!</span>
+    <span class="keyword">boolean</span>[][] visited = <span class="keyword">new</span> <span class="keyword">boolean</span>[rows][cols];
+    
+    <span class="type">Queue</span>&lt;<span class="type">int</span>[]&gt; queue = <span class="keyword">new</span> <span class="type">LinkedList</span>&lt;&gt;();
+    queue.offer(<span class="keyword">new</span> <span class="type">int</span>[]{startX, startY});
+    visited[startX][startY] = <span class="keyword">true</span>; <span class="comment">// มาร์คทันทีตอนเข้าคิว</span>
+    
+    <span class="type">int</span>[][] directions = {{-<span class="number">1</span>,<span class="number">0</span>}, {<span class="number">0</span>,<span class="number">1</span>}, {<span class="number">1</span>,<span class="number">0</span>}, {<span class="number">0</span>,-<span class="number">1</span>}}; 
+
+    <span class="keyword">while</span> (<span class="operator">!</span>queue.isEmpty()) {
+        <span class="type">int</span>[] cur = queue.poll();
+        <span class="type">int</span> x = cur[<span class="number">0</span>], y = cur[<span class="number">1</span>];
+        
+        <span class="comment">// เจอทางออก (2) คืนค่า true ทันที</span>
+        <span class="keyword">if</span> (grid[x][y] <span class="operator">==</span> <span class="number">2</span>) <span class="keyword">return true</span>;
+        
+        <span class="keyword">for</span> (<span class="keyword">var</span> dir : directions) {
+            <span class="type">int</span> nxtX = x <span class="operator">+</span> dir[<span class="number">0</span>]; 
+            <span class="type">int</span> nxtY = y <span class="operator">+</span> dir[<span class="number">1</span>];
+            
+            <span class="comment">// ถ้าอยู่ในขอบเขต และ ไม่เคยไป และ (เป็นทางเดิน หรือ ทางออก)</span>
+            <span class="keyword">if</span> (isInbound(nxtX, nxtY, rows, cols) 
+                <span class="operator">&amp;&amp;</span> <span class="operator">!</span>visited[nxtX][nxtY] 
+                <span class="operator">&amp;&amp;</span> (grid[nxtX][nxtY] <span class="operator">==</span> <span class="number">0</span> <span class="operator">||</span> grid[nxtX][nxtY] <span class="operator">==</span> <span class="number">2</span>)) {
+                
+                queue.offer(<span class="keyword">new</span> <span class="type">int</span>[]{nxtX, nxtY});
+                <span class="comment">// มาร์ค visited ทันทีตอนเข้าคิว ป้องกันคิวล้น (ซ้ำซ้อน)</span>
+                visited[nxtX][nxtY] = <span class="keyword">true</span>;
+            }
+        } 
+    }
+    <span class="keyword">return false</span>;
+}
+
+<span class="comment">// Helper Method ยอดฮิตที่ควรเขียนแยกออกมา</span>
+<span class="keyword">private boolean</span> <span class="method">isInbound</span>(<span class="type">int</span> x, <span class="type">int</span> y, <span class="type">int</span> rows, <span class="type">int</span> cols) {
+    <span class="keyword">return</span> x <span class="operator">&gt;=</span> <span class="number">0</span> <span class="operator">&amp;&amp;</span> x <span class="operator">&lt;</span> rows <span class="operator">&amp;&amp;</span> y <span class="operator">&gt;=</span> <span class="number">0</span> <span class="operator">&amp;&amp;</span> y <span class="operator">&lt;</span> cols;
+}</div>
+                </div>
+
+                <div class="bg-white p-6 rounded-2xl flex flex-col items-center justify-center border border-slate-200 h-full relative">
+                    <h4 class="font-bold text-dark mb-4 text-center">การเดินหาทางออกทีละ Step (BFS)</h4>
+                    <svg width="240" height="240" viewBox="0 0 400 400" id="mazeSvg" class="drop-shadow-sm border-2 border-slate-300 rounded-lg">
+                        <rect width="400" height="400" fill="#f8fafc" />
+                        
+                        <!-- Walls (1) -->
+                        <rect x="0" y="100" width="100" height="100" fill="#475569" />
+                        <rect x="100" y="100" width="100" height="100" fill="#475569" />
+                        <rect x="200" y="200" width="100" height="100" fill="#475569" />
+                        <rect x="300" y="200" width="100" height="100" fill="#475569" />
+                        
+                        <!-- Grid Lines -->
+                        <path d="M100 0 V400 M200 0 V400 M300 0 V400 M0 100 H400 M0 200 H400 M0 300 H400" stroke="#cbd5e1" stroke-width="2" />
+                        
+                        <!-- Start & Exit -->
+                        <rect x="10" y="10" width="80" height="80" fill="#3b82f6" rx="8" />
+                        <text x="50" y="58" text-anchor="middle" font-weight="bold" fill="white" font-size="24">S</text>
+                        
+                        <rect x="310" y="310" width="80" height="80" fill="#22c55e" rx="8" />
+                        <text x="350" y="358" text-anchor="middle" font-weight="bold" fill="white" font-size="24">E</text>
+
+                        <!-- Path Animation elements -->
+                        <circle cx="150" cy="50" r="15" fill="#3b82f6" class="maze-step opacity-0" />
+                        <circle cx="250" cy="50" r="15" fill="#3b82f6" class="maze-step opacity-0" />
+                        <circle cx="350" cy="50" r="15" fill="#3b82f6" class="maze-step opacity-0" />
+                        <circle cx="350" cy="150" r="15" fill="#3b82f6" class="maze-step opacity-0" />
+                        <circle cx="250" cy="150" r="15" fill="#3b82f6" class="maze-step opacity-0" />
+                        
+                        <!-- Dead end explore -->
+                        <circle cx="150" cy="250" r="15" fill="#94a3b8" class="maze-step opacity-0" />
+                        <circle cx="50" cy="250" r="15" fill="#94a3b8" class="maze-step opacity-0" />
+                        <circle cx="50" cy="350" r="15" fill="#94a3b8" class="maze-step opacity-0" />
+                        
+                        <!-- Main path continue -->
+                        <circle cx="250" cy="250" r="15" fill="#3b82f6" class="maze-step opacity-0" />
+                        <circle cx="250" cy="350" r="15" fill="#3b82f6" class="maze-step opacity-0" />
+                        <circle cx="350" cy="350" r="25" fill="#fef08a" class="maze-step opacity-0" style="mix-blend-mode: overlay;"/>
+                    </svg>
+                    <button onclick="playMaze()" class="mt-6 border-2 border-amber-500 text-amber-600 hover:bg-amber-50 px-5 py-2 rounded-full text-sm font-bold transition-colors active:bg-amber-100"><i class="fa-solid fa-route mr-2"></i> Find Path</button>
+                    <p class="text-xs text-slate-400 mt-2 text-center">BFS สำรวจทุกทิศที่ไปได้พร้อมๆ กัน<br>(วงกลมสีเทาคือทางตันที่ถูกนำเข้าคิวด้วยเช่นกัน)</p>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <footer class="mt-16 border-t border-slate-200 py-8 text-center text-slate-400 text-sm">
+        <p>Data Structures & Algorithms - Midterm Preparation Series <i class="fa-solid fa-graduation-cap mx-1"></i></p>
+    </footer>
+
+    <!-- AI Tutor Chat Widget -->
+    <div id="ai-chat-widget" class="fixed bottom-6 right-6 z-50 flex flex-col items-end font-sans">
+        <div id="chat-box" class="hidden w-80 sm:w-96 bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex-col mb-4 transition-all duration-300 transform origin-bottom-right">
+            <div class="bg-primary text-white p-4 flex justify-between items-center shadow-md z-10">
+                <div class="flex items-center gap-3">
+                    <div class="bg-white/20 p-2 rounded-full w-8 h-8 flex items-center justify-center">
+                        <i class="fa-solid fa-robot text-sm"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-sm leading-tight">AI Tutor</h3>
+                        <p class="text-[10px] text-white/80">Gemini 3.1 Flash</p>
+                    </div>
+                </div>
+                <button id="close-chat-btn" class="text-white/80 hover:text-white transition-colors">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            
+            <div id="chat-messages" class="flex-1 p-4 h-[350px] overflow-y-auto flex flex-col gap-4 bg-slate-50 scroll-smooth">
+                <div class="flex items-start gap-2 max-w-[85%] self-start">
+                    <div class="bg-teal-100 text-slate-800 p-3 rounded-2xl rounded-tl-sm text-sm border border-teal-200 shadow-sm leading-relaxed">
+                        สวัสดีครับ! 🤖 บทเรียนเจาะลึก <strong>BFS และตัวแปร 2D Grid</strong> พร้อมแล้วครับ หากมีข้อสงสัยเรื่อง `Queue<int[]>`, วิธีการวนลูปเช็ค 4 ทิศทางด้วย `dirs`, หรือความสำคัญของ `visited` ถามผมได้เลยครับ!
+                    </div>
+                </div>
+            </div>
+
+            <div id="chat-loading" class="hidden px-4 py-2 bg-slate-50 flex items-center gap-2">
+                <span class="flex gap-1">
+                    <span class="w-2 h-2 bg-primary/50 rounded-full animate-bounce" style="animation-delay: 0ms"></span>
+                    <span class="w-2 h-2 bg-primary/50 rounded-full animate-bounce" style="animation-delay: 150ms"></span>
+                    <span class="w-2 h-2 bg-primary/50 rounded-full animate-bounce" style="animation-delay: 300ms"></span>
+                </span>
+                <span class="text-xs text-slate-400 italic">กำลังคิด...</span>
+            </div>
+
+            <div class="p-3 border-t border-slate-200 bg-white">
+                <div class="flex items-center gap-2">
+                    <input type="text" id="chat-input" class="flex-1 bg-slate-100 border border-slate-200 rounded-full px-4 py-2 text-sm focus:outline-none focus:border-primary focus:bg-white transition-colors" placeholder="พิมพ์คำถามของคุณที่นี่...">
+                    <button id="send-chat-btn" class="bg-primary hover:bg-primaryDark text-white w-10 h-10 rounded-full flex items-center justify-center transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                        <i class="fa-solid fa-paper-plane text-xs"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <button id="chat-toggle-btn" class="w-14 h-14 bg-primary hover:bg-primaryDark text-white rounded-full shadow-xl flex items-center justify-center text-xl transition-transform hover:scale-105 active:scale-95">
+            <i class="fa-solid fa-message-dots"></i>
+        </button>
+    </div>
+
+    <script>
+        // Animations
+        function playFloodFill() {
+            const cells = document.querySelectorAll('.target-color');
+            cells.forEach(cell => { cell.classList.remove('animate-bfs'); void cell.offsetWidth; });
+            
+            const startCell = document.getElementById('startCell');
+            startCell.classList.add('animate-bfs');
+            
+            // Level 1
+            setTimeout(() => {
+                cells[0].classList.add('animate-bfs'); // top
+                cells[4].classList.add('animate-bfs'); // bottom
+                cells[2].classList.add('animate-bfs'); // right
+            }, 400);
+            
+            // Level 2
+            setTimeout(() => {
+                cells[1].classList.add('animate-bfs'); // top-right
+                cells[5].classList.add('animate-bfs'); // bottom-right
+            }, 800);
+        }
+
+        function playMaze() {
+            const steps = document.querySelectorAll('.maze-step');
+            steps.forEach(step => {
+                step.classList.remove('opacity-100');
+                step.classList.add('opacity-0');
+            });
+            
+            void document.getElementById('mazeSvg').offsetWidth;
+            
+            // Sequential level by level BFS appearance
+            const order = [0, 5, 6, 1, 7, 2, 8, 3, 4, 9, 10]; 
+            order.forEach((stepIdx, i) => {
+                setTimeout(() => {
+                    if(steps[stepIdx]) steps[stepIdx].classList.replace('opacity-0', 'opacity-100');
+                }, i * 300);
+            });
+        }
+
+        // AI Chat Logic
+        document.addEventListener('DOMContentLoaded', () => {
+            const chatToggleBtn = document.getElementById('chat-toggle-btn');
+            const closeChatBtn = document.getElementById('close-chat-btn');
+            const chatBox = document.getElementById('chat-box');
+            const chatInput = document.getElementById('chat-input');
+            const sendChatBtn = document.getElementById('send-chat-btn');
+            const chatMessages = document.getElementById('chat-messages');
+            const chatLoading = document.getElementById('chat-loading');
+
+            chatToggleBtn.addEventListener('click', () => {
+                chatBox.classList.remove('hidden');
+                chatBox.classList.add('flex');
+                chatToggleBtn.classList.add('hidden');
+                chatInput.focus();
+            });
+
+            closeChatBtn.addEventListener('click', () => {
+                chatBox.classList.add('hidden');
+                chatBox.classList.remove('flex');
+                chatToggleBtn.classList.remove('hidden');
+            });
+
+            const apiKey = ""; 
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+            let conversationHistory = [];
+            const systemPrompt = "คุณคือ AI ผู้ช่วยสอนวิชา Data Structures & Algorithms โทนเสียงเป็นมิตร ตอบเป็นภาษาไทย กำลังสอนเรื่อง BFS และ Queue เน้นอธิบายตัวแปร Queue<int[]>, dirs array, boolean[][] visited และโจทย์ 2D Grid อย่าง Flood Fill และ การหาทางออก (maze) หากมีโค้ดให้ใช้ภาษา Java เสมอ ตอบให้กระชับ ไม่เกิน 2 ย่อหน้า";
+
+            async function fetchGeminiWithBackoff(payload, retries = 3, delay = 1000) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (!response.ok) {
+                        if (response.status === 429 && retries > 0) {
+                            await new Promise(resolve => setTimeout(resolve, delay));
+                            return fetchGeminiWithBackoff(payload, retries - 1, delay * 2);
+                        }
+                        throw new Error(`API Error: ${response.status}`);
+                    }
+                    return await response.json();
+                } catch (error) {
+                    if (retries > 0) {
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                        return fetchGeminiWithBackoff(payload, retries - 1, delay * 2);
+                    }
+                    throw error;
+                }
+            }
+
+            function parseMarkdown(text) {
+                text = text.replace(/```(.*?)\n([\s\S]*?)```/g, '<div class="bg-slate-800 text-slate-100 p-3 rounded-lg my-2 text-xs overflow-x-auto font-mono">$2</div>');
+                text = text.replace(/`(.*?)`/g, '<code class="bg-slate-200 text-teal-700 px-1 rounded text-xs font-mono">$1</code>');
+                text = text.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+                text = text.replace(/\n/g, '<br>');
+                return text;
+            }
+
+            function addMessageToUI(message, isUser = false) {
+                const msgDiv = document.createElement('div');
+                msgDiv.className = `flex items-start gap-2 max-w-[85%] ${isUser ? 'self-end flex-row-reverse' : 'self-start'}`;
+                const bubble = document.createElement('div');
+                bubble.className = `p-3 rounded-2xl text-sm shadow-sm leading-relaxed ${isUser ? 'bg-primary text-white rounded-tr-sm' : 'bg-white border border-slate-200 text-slate-700 rounded-tl-sm'}`;
+                if (isUser) bubble.textContent = message; 
+                else bubble.innerHTML = parseMarkdown(message);
+                msgDiv.appendChild(bubble);
+                chatMessages.appendChild(msgDiv);
+                chatMessages.scrollTop = chatMessages.scrollHeight;
+            }
+
+            async function handleSendMessage() {
+                const userText = chatInput.value.trim();
+                if (!userText) return;
+
+                chatInput.value = '';
+                chatInput.disabled = true;
+                sendChatBtn.disabled = true;
+                addMessageToUI(userText, true);
+                chatLoading.classList.remove('hidden');
+                chatMessages.scrollTop = chatMessages.scrollHeight;
+
+                conversationHistory.push({ role: "user", parts: [{ text: userText }] });
+
+                const payload = {
+                    contents: conversationHistory,
+                    systemInstruction: { parts: [{ text: systemPrompt }] }
+                };
+
+                try {
+                    const result = await fetchGeminiWithBackoff(payload);
+                    const aiResponseText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+                    if (aiResponseText) {
+                        conversationHistory.push({ role: "model", parts: [{ text: aiResponseText }] });
+                        addMessageToUI(aiResponseText, false);
+                    } else {
+                        addMessageToUI("ขออภัยครับ เกิดข้อผิดพลาดในการประมวลผลคำตอบ", false);
+                    }
+                } catch (error) {
+                    addMessageToUI("ขออภัยครับ ระบบเครือข่ายมีปัญหา กรุณาลองใหม่อีกครั้ง", false);
+                } finally {
+                    chatLoading.classList.add('hidden');
+                    chatInput.disabled = false;
+                    sendChatBtn.disabled = false;
+                    chatInput.focus();
+                }
+            }
+
+            sendChatBtn.addEventListener('click', handleSendMessage);
+            chatInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') handleSendMessage();
+            });
+        });
+    </script>
+</body>
+</html>
